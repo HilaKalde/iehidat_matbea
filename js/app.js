@@ -143,6 +143,13 @@
 
   /* a countdown bar: resolves when the time is up or stop() is called */
   function countdown(bar, sec, label) {
+    // "בלי הגבלת זמן" (accessibility, WCAG 2.2.1): no countdown – the exercise goes on until its own steps end it
+    if (state.noLimit) {
+      bar.hidden = true;
+      let done, resolve; done = new Promise(r => (resolve = r));
+      return { done, stop: () => { if (!done.ended) { done.ended = true; resolve("stop"); } } };
+    }
+    if (bar.hidden) bar.hidden = false;
     let stopped = false, t0 = performance.now(), raf, resolve;
     const p = new Promise(r => (resolve = r));
     const tick = now => {
@@ -160,6 +167,8 @@
     const badge = !sec ? `<small class="nolimit">ללא<br>זמן</small>` : sec >= 120 && sec % 60 === 0 ? `<b>${sec / 60}</b><small>דקות</small>` : `<b>${sec}</b><small>שניות</small>`;
     return `<div class="task-box"><span class="tb-clock" aria-hidden="true"><svg viewBox="0 0 40 40"><circle cx="20" cy="22" r="15" fill="none" stroke="currentColor" stroke-width="3"/><path d="M20 22V13M20 22l6 4" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/><path d="M15 4h10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>${badge}</span><p>${text}</p></div>`;
   }
+  // the learner may switch the exercises' timer off (WCAG 2.2.1) – one setting for all of them, kept with the progress
+  const noLimitBtn = () => `<button type="button" class="nolimit-btn" data-nolimit aria-pressed="${!!state.noLimit}"><span class="nl-box" aria-hidden="true">${state.noLimit ? "✓" : ""}</span>בלי הגבלת זמן</button>`;
   const timerHtml = (cls = "") => `<div class="tbar ${cls}" data-tbar><span class="tb-fill"></span><span class="tb-sec"><bdi data-tsec></bdi>&nbsp;שנ'</span></div>`;
 
   /* pointer drag: chips [data-chip] onto targets [data-drop]; a click on a chip and then on a target does the same */
@@ -277,7 +286,7 @@
   };
 
   R.warmup = s => `
-    <video class="bg" src="${VID}warmup-aya.mp4" autoplay muted loop playsinline aria-hidden="true" tabindex="-1"></video>
+    <video class="bg" src="${VID}warmup-aya.mp4" autoplay muted playsinline aria-hidden="true" tabindex="-1"></video>
     <div class="warmup-panel ${A("fade", 0)}">
       <p class="txt warmup-intro">${s.text}</p>
       <ul class="warmup-list">${s.items.map(it => `<li>${it}</li>`).join("")}</ul>
@@ -431,7 +440,7 @@
         <div data-phase="intro">
           <p class="st-intro">${s.intro}</p>
           <p class="st-task"><span class="ic-task sec" aria-label="${s.sec} שניות לכל סעיף"><b>${s.sec}</b><small>שניות</small></span><span>${s.task}</span></p>
-          <div class="st-actions"><button type="button" class="btn practice-btn" data-start>מתחילים!</button></div>
+          <div class="st-actions">${noLimitBtn()}<button type="button" class="btn practice-btn" data-start>מתחילים!</button></div>
         </div>
         <div data-phase="play" hidden>
           <div class="st-meta"><span class="st-rowno" data-rowno></span>${timerHtml()}<span class="st-pts" aria-live="polite"><span class="coin sm"></span><bdi data-pts>0</bdi></span></div>
@@ -753,7 +762,7 @@
       <div data-phase="intro">
         ${taskBox(s.task, s.time)}
         <div class="mq-preview" aria-hidden="true">${m.items.map(it => it.bn !== undefined && s.kind !== "series" ? portraitHtml(it.bn, it.name || "", 70, 84) : bnImg(it.bn, "", "mini")).join("")}</div>
-        <div class="wall-actions"><button type="button" class="btn practice-btn" data-start>מתחילים!</button></div>
+        <div class="wall-actions">${noLimitBtn()}<button type="button" class="btn practice-btn" data-start>מתחילים!</button></div>
       </div>
       <div data-phase="play" hidden>
         <ol class="mq-dots" data-dots aria-label="התקדמות">${m.items.map((it, i) => `<li data-dot="${i}">${i + 1}</li>`).join("")}</ol>
@@ -958,7 +967,7 @@
       <div class="lad-content dm ${coins ? "coins" : "notes"} ${A("fade", 0)}">
         <div class="mq-top"><div class="h-title">${s.title}</div>${s.time ? timerHtml("big") : ""}</div>
         ${taskBox(s.task, s.time)}
-        <div data-phase="intro" ${s.time ? "" : "hidden"}><div class="wall-actions"><button type="button" class="btn practice-btn" data-start>מתחילים!</button></div></div>
+        <div data-phase="intro" ${s.time ? "" : "hidden"}><div class="wall-actions">${s.time ? noLimitBtn() : ""}<button type="button" class="btn practice-btn" data-start>מתחילים!</button></div></div>
         <div data-phase="play" ${s.time ? "hidden" : ""}>
           <div class="dm-targets">${s.targets.map(target).join("")}</div>
           <div class="dm-chips">${shuffle(s.chips).map(c => `<button type="button" class="dm-chip" data-chip data-val="${c}">${c}${s.unit ? " " + s.unit : ""}</button>`).join("")}</div>
@@ -1151,7 +1160,7 @@
     const note = side => {
       const real = s.realSide === side;
       return `<button type="button" class="pl-note ${side}${s.video ? " vid" : ""}" data-side="${side}" aria-label="השטר ${side === "right" ? "העליון" : "התחתון"}"><span class="pl-letter" aria-hidden="true">${side === "right" ? "א" : "ב"}</span>
-        ${s.video ? `<video src="${VID + s.pair}-${real ? "real" : "fake"}.mp4" poster="${VID + s.pair}-${real ? "real" : "fake"}.jpg" autoplay muted loop playsinline aria-hidden="true" tabindex="-1"></video>`
+        ${s.video ? `<video src="${VID + s.pair}-${real ? "real" : "fake"}.mp4" poster="${VID + s.pair}-${real ? "real" : "fake"}.jpg" autoplay muted playsinline aria-hidden="true" tabindex="-1"></video>`
           : `<img src="${BN + s.pair}-${real ? "real" : "fake"}.jpg" alt="">`}
         <span class="pl-tag" data-tag hidden></span></button>`;
     };
@@ -1590,8 +1599,28 @@
     $$(`[data-machine-hit="${set}"]`, scr).forEach(m => m.classList.toggle("hover", on));
     $$(`.machine-pill[data-machine="${set}"]`, scr).forEach(p => p.classList.toggle("hover", on));
   }
+  // headings (IS 5568 2.4.10): every slide's title is its level-1 heading, the titles inside it level 2
+  const TITLE_SEL = ".h-title, .boost-title, .tv-title, .st-title, .sec-head, .intro-title span, .wall-title, .cy-title, .adv-lead .l1, .lad-title, .panel-title, .pl-title, .qw-question";
+  function markHeadings(scr, s) {
+    if (!$("h1, [role=heading][aria-level='1']", scr)) {
+      const t = $(TITLE_SEL, scr);
+      if (t) { t.setAttribute("role", "heading"); t.setAttribute("aria-level", "1"); }
+      // a slide whose title is only the tag above it (a film, the warm-up, the wall): a heading for screen readers only
+      else { const h = document.createElement("h1"); h.className = "sr-only"; h.textContent = String(s.title || s.name).replace(/<[^>]+>/g, " "); scr.prepend(h); }
+    }
+    $$("h2, h3, h4, .h-sub", scr).forEach(h => { h.setAttribute("role", "heading"); h.setAttribute("aria-level", "2"); });
+  }
+
   function bindCommon(scr, s) {
+    markHeadings(scr, s);
     scr.addEventListener("click", e => {
+      const nl = e.target.closest("[data-nolimit]");
+      if (nl) {
+        state.noLimit = !state.noLimit; save();
+        $$("[data-nolimit]").forEach(b => { b.setAttribute("aria-pressed", String(!!state.noLimit)); $(".nl-box", b).textContent = state.noLimit ? "✓" : ""; });
+        toast(state.noLimit ? "התרגילים יהיו בלי הגבלת זמן" : "התרגילים חזרו להיות עם טיימר");
+        return;
+      }
       const go = e.target.closest("[data-go]");
       if (go) return goTo(go.dataset.go);
       const link = e.target.closest("[data-link]");
@@ -1633,7 +1662,9 @@
       p.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goTo(p.dataset.go); } });
     });
     // looping videos (the warm-up background, the pulley notes) restart whenever their screen is shown again
-    $$("video[autoplay][loop]", scr).forEach(v => v.play().catch(() => {}));
+    $$("video[autoplay][muted]", scr).forEach(v => v.play().catch(() => {}));
+    // a demo clip that has played once replays when the pointer or the keyboard focus comes to its note (WCAG 2.2.2)
+    $$(".pl-note video", scr).forEach(v => { const again = () => { if (v.ended) { v.currentTime = 0; v.play().catch(() => {}); } }; const n = v.closest(".pl-note"); n.addEventListener("mouseenter", again); n.addEventListener("focus", again); });
     // the screen's narration; a completed exercise opens on its feedback instead (its renderer narrates that)
     if (!isDone(s.id)) narrate(""); else stopNarr();
     if (BIND[s.type]) BIND[s.type](scr, s);
